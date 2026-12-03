@@ -14436,7 +14436,7 @@ if (e.type === 'transitTopup') {
 setWalletMode('transit');
 document.getElementById('exp-time').value = e.timeISO;
 syncTimeDisplay();
-currentCurrency = e.displayCurrency;
+currentCurrency = e.displayCurrency === 'TWD' ? 'TWD' : 'JPY';
 document.querySelectorAll('#currency-switch, #topup-currency-switch, #transit-currency-switch').forEach(btn => {
 btn.textContent = currentCurrency === 'TWD' ? '$ TWD' : '¥ JPY';
 btn.classList.toggle('active-twd', currentCurrency === 'TWD');
@@ -14454,7 +14454,7 @@ if (e.type === 'topup') {
 setWalletMode('topup');
 document.getElementById('exp-time').value = e.timeISO;
 syncTimeDisplay();
-currentCurrency = e.displayCurrency;
+currentCurrency = e.displayCurrency === 'TWD' ? 'TWD' : 'JPY';
 document.querySelectorAll('#currency-switch, #topup-currency-switch, #transit-currency-switch').forEach(btn => {
 btn.textContent = currentCurrency === 'TWD' ? '$ TWD' : '¥ JPY';
 btn.classList.toggle('active-twd', currentCurrency === 'TWD');
@@ -14473,7 +14473,7 @@ document.getElementById('exp-title').value = e.title;
 document.getElementById('exp-note').value = e.note || '';
 document.getElementById('exp-time').value = e.timeISO;
 syncTimeDisplay();
-currentCurrency = e.displayCurrency;
+currentCurrency = e.displayCurrency === 'TWD' ? 'TWD' : 'JPY';
 document.querySelectorAll('#currency-switch, #topup-currency-switch, #transit-currency-switch').forEach(btn => {
 btn.textContent = currentCurrency === 'TWD' ? '$ TWD' : '¥ JPY';
 btn.classList.toggle('active-twd', currentCurrency === 'TWD');
@@ -14771,7 +14771,7 @@ categoryStats[category] = { big: 0, small: 0 };
 });
 expenses.forEach(e => {
 if (e.type === 'topup' || e.type === 'transitTopup') return;
-const rate = e.displayCurrency === 'JPY' ? currentFX : 1;
+const rate = e.displayCurrency === 'TWD' ? 1 : currentFX;
 const bigShareTWD = (Number(e.bigPigShare) || 0) * rate;
 const smallShareTWD = (Number(e.smallPigShare) || 0) * rate;
 bigTotalTWD += bigShareTWD;
