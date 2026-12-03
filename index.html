@@ -9356,7 +9356,7 @@ const end = getTimeRangeWheelTime('end');
 targetBadge.textContent = `${start} - ${end}`;
 cascadeItineraryTimesFromCard(targetBadge.closest('.card'));
 refreshTimeStayHints(targetBadge);
-queueTripCloudSave();
+queueTripCloudSave(true, { includeStatic: true });
 closeTimeRangeEditor();
 }
 function rebuildSectionConnectors(section) {
@@ -14517,10 +14517,17 @@ refreshedCard?.querySelector('.expense-summary-toggle')?.setAttribute('aria-expa
 }
 queueTripCloudSave();
 }
+const expandedExpenseIds = new Set();
 function toggleExpenseCard(button) {
 const card = button?.closest('.expense-card');
 if (!card) return;
-const expanded = card.classList.toggle('is-expanded');
+const id = card.dataset.expenseId;
+const expanded = id ? !expandedExpenseIds.has(id) : !card.classList.contains('is-expanded');
+if (id) {
+if (expanded) expandedExpenseIds.add(id);
+else expandedExpenseIds.delete(id);
+}
+card.classList.toggle('is-expanded', expanded);
 button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
 }
 function getExpenseCompactHeader(e, category, title, amountText) {
@@ -14590,6 +14597,8 @@ if (input) input.focus();
 function renderExpenses() {
 const listEl = document.getElementById('expense-details-list');
 if (!listEl) return;
+const scrollArea = listEl.closest('.modal-scroll-area');
+const previousScrollTop = scrollArea?.scrollTop || 0;
 if (!expenses.length) {
 setPanelEmptyState('details-modal', true);
 listEl.innerHTML = `<div class="empty-state"><span class="inline-alert-row">目前還沒有記錄耶<img class="inline-alert-pig" src="images/pigs/empty-details-pig-inline.png" alt="沒有記錄小豬"></span></div>`;
@@ -14635,7 +14644,7 @@ const currSymbol = e.displayCurrency === 'TWD' ? '$' : '¥';
 if (e.type === 'transitTopup') {
 const big = e.bigTransitTopup || 0;
 const small = e.smallTransitTopup || 0;
-return `${expenseDateHeader}<div class="expense-card">
+return `${expenseDateHeader}<div class="expense-card" data-expense-id="${e.id}">
 ${getExpenseCompactHeader(e, '交通', '交通卡儲值', `${currSymbol}${Math.round(e.amount).toLocaleString()}`)}
 <div class="expense-expanded">
 <div class="expense-note">
@@ -14652,7 +14661,7 @@ ${getExpenseCompactHeader(e, '交通', '交通卡儲值', `${currSymbol}${Math.r
 if (e.type === 'topup') {
 const big = e.bigPigTopup || 0;
 const small = e.smallPigTopup || 0;
-return `${expenseDateHeader}<div class="expense-card">
+return `${expenseDateHeader}<div class="expense-card" data-expense-id="${e.id}">
 ${getExpenseCompactHeader(e, '其他', '公費儲值', `${currSymbol}${Math.round(e.amount).toLocaleString()}`)}
 <div class="expense-expanded">
 <div class="expense-note">
@@ -14692,6 +14701,12 @@ ${settleControl}
 </div>
 </div>`;
 }).join('');
+listEl.querySelectorAll('.expense-card[data-expense-id]').forEach(card => {
+const expanded = expandedExpenseIds.has(card.dataset.expenseId);
+card.classList.toggle('is-expanded', expanded);
+card.querySelector('.expense-summary-toggle')?.setAttribute('aria-expanded', String(expanded));
+});
+if (scrollArea) scrollArea.scrollTop = previousScrollTop;
 }
 function openWallet() {
 closeMenu();
@@ -14955,6 +14970,7 @@ if (!CLOUD_SYNC_ENABLED) return;
 if (isApplyingCloudData || typeof window.saveTripToCloud !== 'function') return;
 return window.saveTripToCloud(collectTripCloudData(options), { showStatus, errorsOnly: !!options.errorsOnly });
 }
+window.isTripEditing = () => isEditMode;
 window.collectTripCloudData = collectTripCloudData;
 window.applyTripCloudData = applyTripCloudData;
 window.getSavedIllustrations = () => savedItineraryIllustrations;
@@ -15572,6 +15588,7 @@ try {
 const tripRef = doc(db, 'trips', TRIP_ID);
 let saveTimer = null;
 let pendingSaveResolve = null;
+let pendingStaticSave = null;
 let latestCloudUpdatedAt = '';
 window.cloudSaveDirty = false;
 
@@ -15641,6 +15658,12 @@ async function backupCloudStaticBeforeOverwrite(nextPayload) {
 }
 
 window.saveTripToCloud = (data, options = {}) => {
+// A following wallet save must not discard a queued itinerary edit.
+if (typeof data.dayContentHTML === 'string') {
+  pendingStaticSave = { dayContentHTML: data.dayContentHTML, staticContentVersion: data.staticContentVersion };
+}
+if (pendingStaticSave) data = { ...data, ...pendingStaticSave };
+const staticSaveForRequest = pendingStaticSave;
   window.suppressCloudApplyUntil = Date.now() + 3500;
   if (pendingSaveResolve) pendingSaveResolve(false);
   clearTimeout(saveTimer);
@@ -15666,7 +15689,7 @@ window.saveTripToCloud = (data, options = {}) => {
           serverUpdatedAt: serverTimestamp()
         };
         if (!window.CLOUD_STATIC_SYNC_ENABLED) payload.dayContentHTML = deleteField();
-        latestCloudUpdatedAt = data.updatedAt || latestCloudUpdatedAt;
+        // Advance the applied revision only once the write succeeds.
 
         let queuedOnly = false;
         try {
@@ -15685,7 +15708,11 @@ window.saveTripToCloud = (data, options = {}) => {
         const mainResult = await withTimeout(setDoc(tripRef, payload, { merge: true }), queuedOnly ? 1500 : SAVE_TIMEOUT_MS);
         if (mainResult === TIMED_OUT) queuedOnly = true;
         window.suppressCloudApplyUntil = Date.now() + 1500;
-        window.cloudSaveDirty = false;
+        window.cloudSaveDirty = queuedOnly;
+        if (!queuedOnly) {
+          latestCloudUpdatedAt = data.updatedAt || latestCloudUpdatedAt;
+          if (pendingStaticSave === staticSaveForRequest) pendingStaticSave = null;
+        }
         if (options.showStatus) {
           window.showSaveStatus?.(queuedOnly ? '已暫存在手機，連線後自動同步' : '儲存成功', 'success');
         }
@@ -15759,7 +15786,7 @@ window.addEventListener('DOMContentLoaded', async () => {
       });
     } else {
       const existingCloudData = snapshot.data();
-      if (existingCloudData.dayContentHTML || existingCloudData.headerHTML) {
+      if (!window.CLOUD_STATIC_SYNC_ENABLED && (existingCloudData.dayContentHTML || existingCloudData.headerHTML)) {
         await window.compactTripCloudDraft();
       }
     }
@@ -15769,6 +15796,10 @@ window.addEventListener('DOMContentLoaded', async () => {
     function applyLatestCloudSnapshot() {
       clearTimeout(cloudApplyTimer);
       if (!pendingCloudSnapshot) return;
+      if (window.isTripEditing?.() || pendingStaticSave || window.cloudSaveDirty) {
+        cloudApplyTimer = setTimeout(applyLatestCloudSnapshot, 1000);
+        return;
+      }
       const delay = (window.suppressCloudApplyUntil || 0) - Date.now();
       if (delay > 0) { cloudApplyTimer = setTimeout(applyLatestCloudSnapshot, delay + 30); return; }
       const data = pendingCloudSnapshot.data();
