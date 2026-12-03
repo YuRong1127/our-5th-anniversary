@@ -13868,42 +13868,29 @@ document.getElementById('both-input-area').style.display = s === '都有啦' ? '
 if (s !== '都有啦') bothManualEdits = { big: false, small: false };
 if (s === '都有啦') syncBothAmountSum('mode');
 }
+function setExpenseCurrency(currency) {
+currentCurrency = currency === 'TWD' ? 'TWD' : 'JPY';
+const isTwd = currentCurrency === 'TWD';
+for (const prefix of ['', 'topup-', 'transit-']) {
+const button = document.getElementById(prefix + 'currency-switch');
+if (!button) continue;
+const labelId = prefix + 'currency-label';
+let label = button.querySelector('#' + labelId);
+if (!label) {
+label = document.createElement('span');
+label.id = labelId;
+button.replaceChildren(label);
+}
+label.textContent = isTwd ? '$ TWD' : '¥ JPY';
+button.classList.toggle('active-twd', isTwd);
+button.classList.toggle('active-jpy', !isTwd);
+button.dataset.currency = currentCurrency;
+}
+}
 function toggleCurrency() {
-    currentCurrency = currentCurrency === 'JPY' ? 'TWD' : 'JPY';
-    const mainLabel = document.getElementById('currency-label');
-    const mainBtn = document.getElementById('currency-switch');
-    
-    if (mainBtn) {
-        if (currentCurrency === 'JPY') {
-            if (mainLabel) mainLabel.textContent = '¥ JPY';
-            mainBtn.classList.add('active-jpy');
-            mainBtn.classList.remove('active-twd');
-        } else {
-            if (mainLabel) mainLabel.textContent = '$ TWD';
-            mainBtn.classList.add('active-twd');
-            mainBtn.classList.remove('active-jpy');
-        }
-    }
-
-    const topupLabel = document.getElementById('topup-currency-label');
-    const topupBtn = document.getElementById('topup-currency-switch');
-    const transitLabel = document.getElementById('transit-currency-label');
-    const transitBtn = document.getElementById('transit-currency-switch');
-    
-    [topupBtn, transitBtn].forEach((btn) => {
-        if (!btn) return;
-        if (currentCurrency === 'JPY') {
-            btn.classList.add('active-jpy');
-            btn.classList.remove('active-twd');
-        } else {
-            btn.classList.add('active-twd');
-            btn.classList.remove('active-jpy');
-        }
-    });
-    if (topupLabel) topupLabel.textContent = currentCurrency === 'JPY' ? '¥ JPY' : '$ TWD';
-    if (transitLabel) transitLabel.textContent = currentCurrency === 'JPY' ? '¥ JPY' : '$ TWD';
-    if (typeof updatePublicFundDisplay === 'function') updatePublicFundDisplay();
-if (typeof renderTopupRecords === 'function') renderTopupRecords();
+setExpenseCurrency(currentCurrency === 'JPY' ? 'TWD' : 'JPY');
+updatePublicFundDisplay();
+renderTopupRecords();
 }
 function parseMoneyValue(value) {
 const n = parseFloat(String(value || '').replace(/,/g, '').trim());
@@ -14288,18 +14275,7 @@ setWalletMode(nextWalletMode);
 setPayer('大豬');
 setSplit('均分');
 selectCategory('吃');
-currentCurrency = 'JPY';
-const btn = document.getElementById('currency-switch');
-document.querySelectorAll('#currency-switch, #topup-currency-switch, #transit-currency-switch').forEach((btn) => {
-btn.classList.add('active-jpy');
-btn.classList.remove('active-twd');
-});
-const mainCurrencyLabel = document.getElementById('currency-label');
-const topupCurrencyLabel = document.getElementById('topup-currency-label');
-const transitCurrencyLabel = document.getElementById('transit-currency-label');
-if (mainCurrencyLabel) mainCurrencyLabel.textContent = '¥ JPY';
-if (topupCurrencyLabel) topupCurrencyLabel.textContent = '¥ JPY';
-if (transitCurrencyLabel) transitCurrencyLabel.textContent = '¥ JPY';
+setExpenseCurrency('JPY');
 document.getElementById('cancel-edit-btn').style.display = 'none';
 updatePublicFundDisplay();
 }
@@ -14436,12 +14412,7 @@ if (e.type === 'transitTopup') {
 setWalletMode('transit');
 document.getElementById('exp-time').value = e.timeISO;
 syncTimeDisplay();
-currentCurrency = e.displayCurrency === 'TWD' ? 'TWD' : 'JPY';
-document.querySelectorAll('#currency-switch, #topup-currency-switch, #transit-currency-switch').forEach(btn => {
-btn.textContent = currentCurrency === 'TWD' ? '$ TWD' : '¥ JPY';
-btn.classList.toggle('active-twd', currentCurrency === 'TWD');
-btn.classList.toggle('active-jpy', currentCurrency !== 'TWD');
-});
+setExpenseCurrency(e.displayCurrency);
 document.getElementById('transit-big-pig').value = e.bigTransitTopup || 0;
 document.getElementById('transit-small-pig').value = e.smallTransitTopup || 0;
 document.getElementById('submit-exp-btn').textContent = '更新交通卡儲值';
@@ -14454,12 +14425,7 @@ if (e.type === 'topup') {
 setWalletMode('topup');
 document.getElementById('exp-time').value = e.timeISO;
 syncTimeDisplay();
-currentCurrency = e.displayCurrency === 'TWD' ? 'TWD' : 'JPY';
-document.querySelectorAll('#currency-switch, #topup-currency-switch, #transit-currency-switch').forEach(btn => {
-btn.textContent = currentCurrency === 'TWD' ? '$ TWD' : '¥ JPY';
-btn.classList.toggle('active-twd', currentCurrency === 'TWD');
-btn.classList.toggle('active-jpy', currentCurrency !== 'TWD');
-});
+setExpenseCurrency(e.displayCurrency);
 document.getElementById('topup-big-pig').value = e.bigPigTopup || 0;
 document.getElementById('topup-small-pig').value = e.smallPigTopup || 0;
 document.getElementById('submit-exp-btn').textContent = '更新公費儲值';
@@ -14473,12 +14439,7 @@ document.getElementById('exp-title').value = e.title;
 document.getElementById('exp-note').value = e.note || '';
 document.getElementById('exp-time').value = e.timeISO;
 syncTimeDisplay();
-currentCurrency = e.displayCurrency === 'TWD' ? 'TWD' : 'JPY';
-document.querySelectorAll('#currency-switch, #topup-currency-switch, #transit-currency-switch').forEach(btn => {
-btn.textContent = currentCurrency === 'TWD' ? '$ TWD' : '¥ JPY';
-btn.classList.toggle('active-twd', currentCurrency === 'TWD');
-btn.classList.toggle('active-jpy', currentCurrency !== 'TWD');
-});
+setExpenseCurrency(e.displayCurrency);
 document.getElementById('exp-amount').value = e.amount;
 setPayer(e.payer);
 setSplit(e.split);
