@@ -1,18 +1,116 @@
-const CACHE='link-pocket-v10.0';
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','./index.html','./cloud.js','./config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'])).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('link-pocket-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
-self.addEventListener('fetch',e=>{
- const r=e.request,u=new URL(r.url);
- if(r.method!=='GET'||u.origin!==self.location.origin)return;
- const nav=r.mode==='navigate';
- e.respondWith((async()=>{
-  const cache=await caches.open(CACHE);
-  try{
-   const response=await fetch(r,{cache:nav?'no-store':'no-cache'});
-   if(response.ok||!nav||response.status<500)return response;
-   return await cache.match('./index.html')||response;
-  }catch{
-   return await cache.match(nav?'./index.html':r)||Response.error();
-  }
- })());
+﻿const CACHE_VERSION = 'mie-anniversary-v20261119-map-icons-2';
+const APP_SHELL_URL = './index.html';
+const ACTIVE_CACHE_VERSION = 'mie-anniversary-v20261119-map-icons-2';
+const SECURE_VAULT_URL = './secure-docs/vault.json';
+const PIGGY_MENU_SOUND_URL = './sounds/piggy-menu-bubble.mp3';
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+  event.waitUntil(
+    caches.open(ACTIVE_CACHE_VERSION).then((cache) => cache.addAll([APP_SHELL_URL, SECURE_VAULT_URL, PIGGY_MENU_SOUND_URL]))
+  );
 });
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== ACTIVE_CACHE_VERSION).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request, { cache: 'no-store' })
+        .then((response) => {
+          const copy = response.clone();
+          caches.open(ACTIVE_CACHE_VERSION).then((cache) => {
+            cache.put(request, copy.clone());
+            cache.put(APP_SHELL_URL, copy);
+          });
+          return response;
+        })
+        .catch(() => caches.match(request).then((cached) => cached || caches.match(APP_SHELL_URL)))
+    );
+    return;
+  }
+
+  const requestUrl = new URL(request.url);
+  const sameOrigin = requestUrl.origin === self.location.origin;
+
+  // Storage is optional: it must never delay or break the displayed response.
+  if (sameOrigin && (request.destination === 'image' || /\.(?:png|jpe?g|webp|gif|avif|svg)$/i.test(requestUrl.pathname))) {
+    const cachePromise = caches.open(ACTIVE_CACHE_VERSION).catch(() => null);
+    const cachedPromise = cachePromise.then(cache => cache ? cache.match(request).catch(() => null) : null);
+    let networkPromise;
+    const getNetwork = () => networkPromise || (networkPromise = fetch(request));
+    const responsePromise = cachedPromise.then(cached => cached || getNetwork());
+    event.respondWith(responsePromise);
+    event.waitUntil((async () => {
+      const cache = await cachePromise;
+      const cached = await cachedPromise;
+      if (!cache || cached) return;
+      const response = await getNetwork();
+      if (response.ok) await cache.put(request, response.clone());
+    })().catch(() => {}));
+    return;
+  }
+
+
+  event.respondWith(
+    (sameOrigin ? fetch(request, { cache: 'no-store' }) : fetch(request))
+      .then((response) => {
+        if (sameOrigin && response && response.ok) {
+          const copy = response.clone();
+          caches.open(ACTIVE_CACHE_VERSION).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
+  );
+});
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
